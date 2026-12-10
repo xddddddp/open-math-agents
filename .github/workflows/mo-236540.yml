@@ -1,0 +1,51 @@
+name: Check ordinary elliptic Hom
+
+on:
+  push:
+    paths:
+      - research/mo-236540/OrdinaryHom.lean
+      - research/mo-236540/check.sh
+      - .github/workflows/mo-236540.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'xddddddp/open-math-agents'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out the proof
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          sparse-checkout: research/mo-236540
+          persist-credentials: false
+
+      - name: Check out the audited TauCeti snapshot
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: TauCetiProject/TauCeti
+          ref: 79495949403d3364e5683261eab326029b24eeea
+          path: tau
+          sparse-checkout: |
+            TauCeti
+            scripts
+          persist-credentials: false
+
+      - name: Install the pinned toolchain
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --retry 3 \
+            https://github.com/leanprover/elan/releases/download/v4.2.3/elan-x86_64-unknown-linux-gnu.tar.gz \
+            -o elan.tar.gz
+          echo 'df0b2b3a439961ffcbb3985214365ffe40f49bc871df04dff268c7d8e21ca8b2  elan.tar.gz' | sha256sum -c -
+          tar -xzf elan.tar.gz elan-init
+          ./elan-init -y --default-toolchain none --no-modify-path
+          "$HOME/.elan/bin/elan" toolchain install "$(cat "$GITHUB_WORKSPACE/tau/lean-toolchain")"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Compile and audit the theorem
+        run: bash research/mo-236540/check.sh tau
